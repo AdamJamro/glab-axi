@@ -18,6 +18,7 @@
 #   glab-axi-mr-create        — Create a merge request
 #   glab-axi-mr-merge         — Merge a merge request (idempotent)
 #   glab-axi-mr-note-unresolved — List all unresolved notes on the infered merge request
+#   glab-axi-mr-awards        — Summarise award emoji on a merge request
 #   glab-axi-ci-list          — List pipelines
 #   glab-axi-ci-get           — View a single pipeline and its jobs
 #   glab-axi-ci-trace         — Get job log (truncated by default)
@@ -65,6 +66,7 @@ Available functions:
   glab-axi-mr-view      View merge request   <iid> [--full]
   glab-axi-mr-create    Create merge request  --title "..." [--source <branch>] [--target <branch>]
   glab-axi-mr-merge     Merge MR              <iid>
+  glab-axi-mr-awards    Summarise award emoji [<iid>]
   glab-axi-ci-list      List pipelines       [--status <s>] [--limit <n>]
   glab-axi-ci-get       View pipeline         <id>
   glab-axi-ci-trace     Job log               <job-id> [--full]
@@ -641,6 +643,88 @@ glab-axi-mr-note-unresolved() {
        + ($n | map("- @" + .author.username + ": " + (.body | gsub("\n"; "\n  "))) | join("\n"))
        + "\n")
   '
+}
+
+glab-axi-mr-awards() {
+  _glab_axi_check_deps || return 1
+
+  if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    cat <<'HELP'
+glab-axi-mr-awards — Summarise award emoji on a merge request
+
+Usage: glab-axi-mr-awards [<iid>] [--repo OWNER/REPO]
+
+When <iid> is omitted, infers it from the current branch's open merge request.
+
+Output: grouped emoji counts with usernames who awarded each.
+
+Examples:
+  glab-axi-mr-awards            # infer from current branch
+  glab-axi-mr-awards 99
+  glab-axi-mr-awards 99 --repo group/project
+HELP
+    return 0
+  fi
+
+  local iid="" repo_flag=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --repo) shift; repo_flag="--repo $1";;
+      [0-9]*) iid="$1";;
+      *) echo "error: unknown flag $1 for \`mr-awards\`"; echo "help: valid flags: --repo (--help always allowed)"; return 2;;
+    esac
+    shift
+  done
+
+  if [[ -z "$iid" ]]; then
+    local branch mr_json
+    branch="$(git branch --show-current 2>/dev/null)" || {
+      echo "error: not in a git repository (cannot infer MR)"
+      echo "help: pass an MR iid explicitly: glab-axi-mr-awards <iid>"
+      return 2
+    }
+    mr_json="$(glab api "projects/:id/merge_requests?source_branch=$branch&state=opened&per_page=1" $repo_flag 2>/dev/null)" || mr_json="[]"
+    iid="$(echo "$mr_json" | jq -r '.[0].iid // empty')"
+    if [[ -z "$iid" ]]; then
+      echo "error: no open MR found for branch '$branch'"
+      echo "help: pass an MR iid explicitly: glab-axi-mr-awards <iid>"
+      return 1
+    fi
+    echo "inferred: MR !$iid from branch '$branch'"
+    echo ""
+  fi
+
+  local awards_json
+  awards_json="$(glab api "projects/:id/merge_requests/$iid/award_emoji" --paginate $repo_flag 2>/dev/null)" || {
+    echo "error: could not fetch awards for MR !$iid"
+    echo "help: run \`glab-axi-mr-view $iid\` to verify the MR exists"
+    return 1
+  }
+
+  local total
+  total="$(echo "$awards_json" | jq 'length')"
+
+  if [[ "$total" -eq 0 ]]; then
+    echo "awards: 0 award emoji on MR !$iid"
+    echo ""
+    echo "help[1]: Run \`glab-axi-mr-view $iid\` to see MR details"
+    return 0
+  fi
+
+  echo "$awards_json" | jq -r --arg iid "$iid" '
+    group_by(.name)
+    | sort_by(-(length))
+    | "awards[\(map(length) | add)] on MR !\($iid):\n"
+      + (map(
+          "  :\(.[0].name): x\(length)  \u2190 "
+          + ([.[] | .user.username] | unique | map("@" + .) | join(", "))
+        ) | join("\n"))
+  '
+
+  echo ""
+  echo "help[2]:"
+  echo "  Run \`glab-axi-mr-view $iid\` to see MR details"
+  echo "  Run \`glab-axi-mr-note-unresolved\` to see unresolved discussions"
 }
 
 

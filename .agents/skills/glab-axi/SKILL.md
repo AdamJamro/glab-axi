@@ -65,6 +65,8 @@ glab-axi-mr-view <iid> --full                          # View without truncation
 glab-axi-mr-create --title "..." --source <branch>     # Create MR
 glab-axi-mr-create --title "..." --body "Closes #42"   # Create with description
 glab-axi-mr-merge <iid>                                # Merge (idempotent)
+glab-axi-mr-awards                                     # Award emoji summary (infer MR from branch)
+glab-axi-mr-awards <iid>                               # Award emoji summary for specific MR
 ```
 
 ### CI/CD Pipelines
