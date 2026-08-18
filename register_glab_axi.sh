@@ -8,19 +8,20 @@
 #   source /path/to/register_glab_axi.sh
 #
 # After sourcing, the following functions are available:
-#   glab-axi              — Home view: project context + open MRs + open issues
-#   glab-axi-issue-list   — List issues (default: open)
-#   glab-axi-issue-view   — View a single issue
-#   glab-axi-issue-create — Create an issue
-#   glab-axi-issue-close  — Close an issue (idempotent)
-#   glab-axi-mr-list      — List merge requests (default: open)
-#   glab-axi-mr-view      — View a single merge request
-#   glab-axi-mr-create    — Create a merge request
-#   glab-axi-mr-merge     — Merge a merge request (idempotent)
-#   glab-axi-ci-list      — List pipelines
-#   glab-axi-ci-get       — View a single pipeline and its jobs
-#   glab-axi-ci-trace     — Get job log (truncated by default)
-#   glab-axi-release-list — List releases
+#   glab-axi                  — Home view: project context + open MRs + open issues
+#   glab-axi-issue-list       — List issues (default: open)
+#   glab-axi-issue-view       — View a single issue
+#   glab-axi-issue-create     — Create an issue
+#   glab-axi-issue-close      — Close an issue (idempotent)
+#   glab-axi-mr-list          — List merge requests (default: open)
+#   glab-axi-mr-view          — View a single merge request
+#   glab-axi-mr-create        — Create a merge request
+#   glab-axi-mr-merge         — Merge a merge request (idempotent)
+#   glab-axi-mr-note-unresolved — List all unresolved notes on the infered merge request
+#   glab-axi-ci-list          — List pipelines
+#   glab-axi-ci-get           — View a single pipeline and its jobs
+#   glab-axi-ci-trace         — Get job log (truncated by default)
+#   glab-axi-release-list     — List releases
 
 # NOTE: no `set -euo pipefail` — this file is sourced into the user's shell.
 
@@ -59,6 +60,7 @@ Available functions:
   glab-axi-issue-create Create issue          --title "..." [--body "..."] [--label "..."]
   glab-axi-issue-close  Close issue           <iid>
   glab-axi-mr-list      List merge requests  [--state open|closed|merged|all] [--label <l>] [--limit <n>]
+  glab-axi-mr-note-unresolved   List unresolved issues
   glab-axi-mr-view      View merge request   <iid> [--full]
   glab-axi-mr-create    Create merge request  --title "..." [--source <branch>] [--target <branch>]
   glab-axi-mr-merge     Merge MR              <iid>
@@ -610,6 +612,35 @@ HELP
   echo ""
   echo "help[1]: Run \`glab-axi-mr-list\` to see remaining open merge requests"
 }
+
+
+
+glab-axi-mr-note-unresolved() {
+  glab mr note list --state unresolved -F json "$@" | jq -r '
+    def nz: if . == 0 or . == null then null else . end;
+    def loc:
+      if .position == null then "general"
+      else
+        .position as $p
+        | ($p.line_range.start // {}) as $st
+        | ($p.line_range.end // {}) as $en
+        | (($st.new_line | nz) // ($p.new_line | nz)) as $ns
+        | (($st.old_line | nz) // ($p.old_line | nz)) as $os
+        | (if $ns then [$p.new_path, $ns, ($en.new_line | nz)]
+                  else [$p.old_path, $os, ($en.old_line | nz)] end) as [$f, $s, $e]
+        | ($f // "?") + ":" + (($s // 0) | tostring)
+          + (if $e and $e != $s then "-" + ($e | tostring) else "" end)
+          + (if $ns then "" else " (old side)" end)
+      end;
+    "# " + (length | tostring) + " unresolved thread(s). Reply: glab mr note create --reply <id> -m \"...\"\n",
+    (.[]
+     | (.notes | map(select(.system | not))) as $n
+     | "## " + .id[0:8] + "  " + ($n[0] | loc) + "\n"
+       + ($n | map("- @" + .author.username + ": " + (.body | gsub("\n"; "\n  "))) | join("\n"))
+       + "\n")
+  '
+}
+
 
 # ---------------------------------------------------------------------------
 # CI/CD Pipelines

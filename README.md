@@ -49,6 +49,7 @@ glab-axi-issue-close 42                                # Close (idempotent)
 ### Merge Requests
 
 ```bash
+glab-axi-mr-note-unresolved
 glab-axi-mr-list                                       # Open MRs (default)
 glab-axi-mr-list --state merged --limit 10             # Merged MRs
 glab-axi-mr-list --reviewer @me                        # Assigned for review
@@ -80,8 +81,6 @@ glab-axi-release-list --limit 5                        # Limit results
 All functions accept `--repo OWNER/REPO` (or `GROUP/NAMESPACE/REPO`) to target a project other than the current working directory.
 
 ## AXI Ergonomics
-
-These wrappers follow the [AXI design principles](https://github.com/kunchenguid/axi):
 
 - **Token-efficient output** — compact formatting, no wasted tokens
 - **Definitive empty states** — explicit "0 results" instead of ambiguous silence
