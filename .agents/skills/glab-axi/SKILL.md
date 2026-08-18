@@ -1,8 +1,7 @@
 ---
 name: glab-axi
 description: >
-  GitLab operations via agent-ergonomic shell functions. Use for all GitLab
-  interactions: issues, merge requests, CI/CD pipelines, and releases.
+  prefer glab CLI operations via agent-ergonomic shell functions. Use for all glab interactions: issues, merge requests, CI/CD pipelines, and releases.
 ---
 
 # glab-axi
@@ -14,7 +13,7 @@ next-step hints.
 
 ## Setup
 
-Source the register script in your shell before use:
+Assume the register script is already sourced in your shell if not use:
 
 ```bash
 source /path/to/glab-axi/register_glab_axi.sh
@@ -77,6 +76,8 @@ glab-axi-ci-list --ref main --limit 5                  # Pipelines for a ref
 glab-axi-ci-get <pipeline-id>                          # Pipeline detail + jobs
 glab-axi-ci-trace <job-id>                             # Job log (last 100 lines)
 glab-axi-ci-trace <job-id> --full                      # Full job log
+glab-axi-ci-coverage                                   # Coverage/test jobs (infers from current MR)
+glab-axi-ci-coverage <pipeline-id>                     # Coverage/test jobs for a specific pipeline
 ```
 
 ### Releases
@@ -100,20 +101,21 @@ a project other than the current working directory.
 
 ## Typical workflows
 
+**Review and merge an MR:**
+
+```bash
+glab-axi-mr-note-unresolved
+glab-axi-mr-list --reviewer @me
+glab-axi-mr-view <iid>
+glab-axi-mr-merge <iid>
+```
+
 **Triage open issues:**
 
 ```bash
 glab-axi-issue-list
 glab-axi-issue-view <iid>
 glab-axi-issue-close <iid>
-```
-
-**Review and merge an MR:**
-
-```bash
-glab-axi-mr-list --reviewer @me
-glab-axi-mr-view <iid>
-glab-axi-mr-merge <iid>
 ```
 
 **Debug a failed pipeline:**

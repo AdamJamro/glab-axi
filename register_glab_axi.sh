@@ -21,6 +21,7 @@
 #   glab-axi-ci-list          — List pipelines
 #   glab-axi-ci-get           — View a single pipeline and its jobs
 #   glab-axi-ci-trace         — Get job log (truncated by default)
+#   glab-axi-ci-coverage     — Show coverage/test jobs for a pipeline
 #   glab-axi-release-list     — List releases
 
 # NOTE: no `set -euo pipefail` — this file is sourced into the user's shell.
@@ -67,6 +68,7 @@ Available functions:
   glab-axi-ci-list      List pipelines       [--status <s>] [--limit <n>]
   glab-axi-ci-get       View pipeline         <id>
   glab-axi-ci-trace     Job log               <job-id> [--full]
+  glab-axi-ci-coverage  Coverage/test jobs    <pipeline-id>
   glab-axi-release-list List releases        [--limit <n>]
 
 Global: --repo OWNER/REPO to target a different project.
@@ -811,6 +813,94 @@ HELP
     echo "... (showing last 100 of $total_lines lines)"
     echo ""
     echo "help[1]: Run \`glab-axi-ci-trace $job_id --full\` to see complete log"
+  fi
+}
+
+glab-axi-ci-coverage() {
+  _glab_axi_check_deps || return 1
+
+  if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    cat <<'HELP'
+glab-axi-ci-coverage — Show coverage/test jobs for a pipeline
+
+Usage: glab-axi-ci-coverage [<pipeline-id>] [--repo OWNER/REPO]
+
+When <pipeline-id> is omitted, infers it from the current branch's open
+merge request (uses the MR's head pipeline).
+
+Lists jobs whose name contains "coverage" or "test", or that report a
+coverage percentage.  Output: job name, status, and coverage value.
+
+Examples:
+  glab-axi-ci-coverage                                # infer from current MR
+  glab-axi-ci-coverage 1611405
+  glab-axi-ci-coverage 1611405 --repo group/project
+HELP
+    return 0
+  fi
+
+  local pipeline_id="" repo_flag=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --repo) shift; repo_flag="--repo $1";;
+      [0-9]*) pipeline_id="$1";;
+      *) echo "error: unknown flag $1 for \`ci-coverage\`"; echo "help: valid flags: --repo (--help always allowed)"; return 2;;
+    esac
+    shift
+  done
+
+  if [[ -z "$pipeline_id" ]]; then
+    local branch mr_json
+    branch="$(git branch --show-current 2>/dev/null)" || {
+      echo "error: not in a git repository (cannot infer pipeline)"
+      echo "help: pass a pipeline id explicitly: glab-axi-ci-coverage <pipeline-id>"
+      return 2
+    }
+    mr_json="$(glab api "projects/:id/merge_requests?source_branch=$branch&state=opened&per_page=1" $repo_flag 2>/dev/null)" || mr_json="[]"
+    pipeline_id="$(echo "$mr_json" | jq -r '.[0].head_pipeline.id // empty')"
+    if [[ -z "$pipeline_id" ]]; then
+      echo "error: no open MR with a pipeline found for branch '$branch'"
+      echo "help: pass a pipeline id explicitly: glab-axi-ci-coverage <pipeline-id>"
+      return 1
+    fi
+    echo "inferred: pipeline $pipeline_id from MR on branch '$branch'"
+    echo ""
+  fi
+
+  local jobs_json
+  jobs_json="$(glab api "projects/:id/pipelines/$pipeline_id/jobs" --paginate $repo_flag 2>/dev/null)" || {
+    echo "error: could not fetch jobs for pipeline $pipeline_id"
+    echo "help: run \`glab-axi-ci-list\` to see available pipelines"
+    return 1
+  }
+
+  local output
+  output="$(echo "$jobs_json" | jq -r '
+    def pad(w): . + " " * ([0, w - length] | max);
+    [ .[] | select(
+        (.name | ascii_downcase | test("coverage|test"))
+        or .coverage != null
+    ) ]
+    | if length == 0 then
+        "coverage_jobs: 0 coverage/test jobs found"
+      else
+        "coverage_jobs[\(length)]:\n"
+        + ( .[] | "\(.name | pad(40))  status=\(.status | pad(10))  coverage=\(.coverage // "n/a")" )
+      end
+  ')"
+
+  echo "$output"
+
+  local count
+  count="$(echo "$jobs_json" | jq '[ .[] | select((.name | ascii_downcase | test("coverage|test")) or .coverage != null) ] | length')"
+
+  echo ""
+  if [[ "$count" -eq 0 ]]; then
+    echo "help[1]: Run \`glab-axi-ci-get $pipeline_id\` to see all jobs in this pipeline"
+  else
+    echo "help[2]:"
+    echo "  Run \`glab-axi-ci-trace <job-id>\` to see a job's log"
+    echo "  Run \`glab-axi-ci-get $pipeline_id\` to see all jobs in this pipeline"
   fi
 }
 
