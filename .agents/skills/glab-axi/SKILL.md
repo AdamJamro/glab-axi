@@ -13,12 +13,6 @@ next-step hints.
 
 ## Setup
 
-Assume the register script is already sourced in your shell if not use:
-
-```bash
-source /path/to/glab-axi/register_glab_axi.sh
-```
-
 Requires `glab` (authenticated) and `jq` on PATH.
 
 ## When to use these functions
@@ -78,8 +72,10 @@ glab-axi-ci-list --ref main --limit 5                  # Pipelines for a ref
 glab-axi-ci-get <pipeline-id>                          # Pipeline detail + jobs
 glab-axi-ci-trace <job-id>                             # Job log (last 100 lines)
 glab-axi-ci-trace <job-id> --full                      # Full job log
-glab-axi-ci-coverage                                   # Coverage/test jobs (infers from current MR)
-glab-axi-ci-coverage <pipeline-id>                     # Coverage/test jobs for a specific pipeline
+glab-axi-ci-summary                                    # Coverage/test jobs (infers from current MR)
+glab-axi-ci-summary <pipeline-id>                      # Coverage/test jobs for a specific pipeline
+glab-axi-ci-coverage                                   # Flag MR-introduced lines missed by coverage
+glab-axi-ci-coverage <pipeline-id>                     # Same, for a specific pipeline
 ```
 
 ### Releases
